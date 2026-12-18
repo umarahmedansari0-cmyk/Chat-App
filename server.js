@@ -24,9 +24,14 @@ app.use(express.json());
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
 
+const allowedOrigins = [
+    "http://localhost:5173",
+    "https://chat-app-production-b20a58eb.up.railway.app/login/"
+];
+
 app.use(
     cors({
-        origin: "http://localhost:5173",
+        origin: allowedOrigins,
         credentials: true
     })
 );
