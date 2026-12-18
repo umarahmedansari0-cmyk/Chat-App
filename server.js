@@ -631,8 +631,9 @@ const __frontend = path.join(__dirname, './chat/dist')
 app.use('/', express.static(__frontend))
 app.use("/*splat", express.static(__frontend))
 
-server.listen(5000, () => {
-    console.log("Server started on port 5000");
+const PORT = process.env.PORT || 5000;
+server.listen(PORT, "0.0.0.0", () => {
+    console.log("Server started on port " + PORT + "");
 });
 
 
