@@ -4,7 +4,7 @@
 import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
-import { Messagemodel, usermodel ,otpmodel} from "./model.js";
+import { Messagemodel, usermodel, otpmodel } from "./model.js";
 import jwt from "jsonwebtoken";
 import { Server as SocketIo } from "socket.io";
 import { createServer } from "http";
@@ -13,6 +13,7 @@ import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import { Resend } from 'resend';
 import { customAlphabet } from "nanoid";
+import path from "path";
 
 dotenv.config();
 
@@ -36,12 +37,6 @@ const SECRET = process.env.JWT_SECRET;
 mongoose.connect(process.env.MONGO_URI).catch(err => console.log(err));
 
 
-app.get("/", (req, res) => {
-    res.status(200).json({
-        status: "Success",
-        message: "Chat App Backend is Running"
-    });
-});
 
 
 app.post("/api/v1/signup", async (req, res) => {
@@ -123,26 +118,26 @@ app.post("/api/v1/login", async (req, res) => {
             email: user.email
         };
 
-    
-const token = jwt.sign(
-    { userId: user._id },
-    SECRET,
-    { expiresIn: "1d" }
-);
 
-res.cookie("Token", token, {
-    httpOnly: true,
-    secure: false,
-    sameSite: "lax",
-    maxAge: 24 * 60 * 60 * 1000,
-    path: "/"
-});
+        const token = jwt.sign(
+            { userId: user._id },
+            SECRET,
+            { expiresIn: "1d" }
+        );
 
-return res.status(200).json({
-    status: "Success",
-    user: userData,
-    message: "Login Successfully"
-});
+        res.cookie("Token", token, {
+            httpOnly: true,
+            secure: false,
+            sameSite: "lax",
+            maxAge: 24 * 60 * 60 * 1000,
+            path: "/"
+        });
+
+        return res.status(200).json({
+            status: "Success",
+            user: userData,
+            message: "Login Successfully"
+        });
 
     } catch (error) {
         console.log("Login Error:", error.message);
@@ -155,34 +150,35 @@ return res.status(200).json({
 });
 
 app.post("/api/v1/forget-password", async (req, res) => {
-const {email} = req.body;
-if(!email) {
-    return res.status(400).send({
-        status: "error",
-        message: "Email is required"
-    });
-}
-try{
-const user = await usermodel.findOne({email})
+    const { email } = req.body;
+    if (!email) {
+        return res.status(400).send({
+            status: "error",
+            message: "Email is required"
+        });
+    }
+    try {
+        const user = await usermodel.findOne({ email })
 
-if(!user){
-    return res.status(404).send({
-        status: "error",
-        message: "User not found with this email"
-    });
-}
+        if (!user) {
+            return res.status(404).send({
+                status: "error",
+                message: "User not found with this email"
+            });
+        }
 
-const nanoid = customAlphabet('1234567890', 6);
-const otp = nanoid();
-const otphash = await bcrypt.hash(otp,12)
+        const nanoid = customAlphabet('1234567890', 6);
+        const otp = nanoid();
+        const otphash = await bcrypt.hash(otp, 12)
 
 
-await otpmodel.create({email
-    ,otp: otphash,
-    isUsed: false,
-})
+        await otpmodel.create({
+            email
+            , otp: otphash,
+            isUsed: false,
+        })
 
-       const html = `<!DOCTYPE html>
+        const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -355,17 +351,18 @@ await otpmodel.create({email
             html: html
         });
 
-    res.status(200).send({status :"Success" , message :"OTP sent to Your email"})
+        res.status(200).send({ status: "Success", message: "OTP sent to Your email" })
 
 
-}catch (error) {
-console.log("Forget Password Error:", error.message, error);
+    } catch (error) {
+        console.log("Forget Password Error:", error.message, error);
 
-res.status(500).send({
-    status: "error",
-    message: "Internal Server Error"})
+        res.status(500).send({
+            status: "error",
+            message: "Internal Server Error"
+        })
 
-}
+    }
 
 })
 
@@ -495,7 +492,7 @@ app.get("/api/v1/users", async (req, res) => {
 });
 
 
-app.get("/api/v1/user-details/:id" , async (req, res) => {
+app.get("/api/v1/user-details/:id", async (req, res) => {
     const userId = req.params.id;
     try {
         const user = await usermodel.findById(userId, "Firstname Lastname Email");
@@ -522,40 +519,41 @@ app.get("/api/v1/user-details/:id" , async (req, res) => {
 // ===============================
 
 
-app.post("/api/v1/chat/:id" , async(req ,res)=>{
-    const {message , file} = req.body || {};
+app.post("/api/v1/chat/:id", async (req, res) => {
+    const { message, file } = req.body || {};
 
-let receiverID = req.params.id;
-let senderID = req.user._id;
+    let receiverID = req.params.id;
+    let senderID = req.user._id;
 
-if(!message && !file){
-    res.status(400).send({status :"error",message :"Message or File is Required"})
-return;
-}
+    if (!message && !file) {
+        res.status(400).send({ status: "error", message: "Message or File is Required" })
+        return;
+    }
 
 
-try{
-     console.log("params:", req.params, "body:", req.body)
-let result = await Messagemodel.create({
-    from: senderID,
-    to :receiverID,
-    message :message,
-    file : file || null
-})
+    try {
+        console.log("params:", req.params, "body:", req.body)
+        let result = await Messagemodel.create({
+            from: senderID,
+            to: receiverID,
+            message: message,
+            file: file || null
+        })
 
-let conversation = await Messagemodel.findById(result._id)
-.populate("from" , "firstname lastname email")
-.populate("to " ,"firstname lastname email")
-.exec();
+        let conversation = await Messagemodel.findById(result._id)
+            .populate("from", "firstname lastname email")
+            .populate("to ", "firstname lastname email")
+            .exec();
 
-res.status(200).send({status :"Success" , message :"Message sent Successfully", conversation})
-}catch(error){
-    console.log("Send Message Error:", error.message);
-    console.log("WAJAH:", JSON.stringify(error.response?.data), "BHEJA:", error.config?.data);
-res.status(500).send({
-    status: "error",
-    message: "Internal Server Error"})
-}
+        res.status(200).send({ status: "Success", message: "Message sent Successfully", conversation })
+    } catch (error) {
+        console.log("Send Message Error:", error.message);
+        console.log("WAJAH:", JSON.stringify(error.response?.data), "BHEJA:", error.config?.data);
+        res.status(500).send({
+            status: "error",
+            message: "Internal Server Error"
+        })
+    }
 })
 
 
@@ -623,11 +621,14 @@ io.on("connection", (socket) => {
 // DATABASE + SERVER START
 // ===============================
 
+const __dirname = path.resolve();
+const __frontend = path.join(__dirname, './chat/dist')
+app.use('/', express.static(__frontend))
+app.use("/*splat", express.static(__frontend))
 
-
-        server.listen(5000, () => {
-            console.log("Server started on port 5000");
-        });
+server.listen(5000, () => {
+    console.log("Server started on port 5000");
+});
 
 
 
@@ -642,3 +643,4 @@ mongoose.connection.on('disconnected', function () {//disconnected
 mongoose.connection.on('error', function (err) {//any error
     console.log('Mongoose connection error: ', err);
 });
+
